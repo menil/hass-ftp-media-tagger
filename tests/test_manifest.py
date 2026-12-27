@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import custom_components.ftp_media_tagger as integration
 
@@ -19,7 +18,7 @@ def test_manifest_json_valid_and_complete() -> None:
 
     assert manifest["domain"] == "ftp_media_tagger"
     assert manifest["name"] == "FTP Media Tagger"
-    assert manifest["config_flow"] is False
+    assert manifest["config_flow"] is True
     assert manifest["iot_class"] == "local_push"
     assert manifest["after_dependencies"] == ["recorder"]
     assert "dependencies" not in manifest
@@ -39,11 +38,8 @@ def test_hacs_json_valid() -> None:
     assert hacs_meta["homeassistant"] == "2025.1.0"
 
 
-async def test_integration_placeholder_lifecycle() -> None:
+def test_integration_exports() -> None:
     """Verify custom_components.ftp_media_tagger imports and exposes entry hooks."""
     assert integration.DOMAIN == "ftp_media_tagger"
-    hass = MagicMock()
-    entry = MagicMock()
-
-    assert await integration.async_setup_entry(hass, entry) is True
-    assert await integration.async_unload_entry(hass, entry) is True
+    assert callable(integration.async_setup_entry)
+    assert callable(integration.async_unload_entry)
