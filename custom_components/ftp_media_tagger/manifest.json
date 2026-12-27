@@ -1,0 +1,12 @@
+{
+  "domain": "ftp_media_tagger",
+  "name": "FTP Media Tagger",
+  "after_dependencies": ["recorder"],
+  "codeowners": ["@menil"],
+  "config_flow": false,
+  "documentation": "https://github.com/menil/hass-ftp-media-tagger",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/menil/hass-ftp-media-tagger/issues",
+  "requirements": ["watchdog>=4.0.0"],
+  "version": "0.1.0"
+}

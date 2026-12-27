@@ -6,14 +6,21 @@ default:
 
 # Format code and configuration files
 format:
-    @echo "No formatter configured yet. Customize this recipe in the Justfile!"
+    ruff format .
+    ruff check --fix .
 
-# Run code and markdown linting checks
+# Run code and static type linting checks
 lint:
-    @echo "No linter configured yet. Customize this recipe in the Justfile!"
+    ruff format --check .
+    ruff check .
+    mypy custom_components tests
+
+# Run pytest suite with >=90% branch coverage enforcement
+test:
+    pytest --cov --cov-branch --cov-report=term-missing --cov-fail-under=90
 
 # Run all local checks (tests, format checks, lints)
-validate: lint
+validate: lint test
 
 # One-time GitHub setup for the issue automation: the repository setting that lets
 # workflows open pull requests, and the labels a person applies. Needs gh, logged in as
