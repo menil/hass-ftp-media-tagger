@@ -1,0 +1,40 @@
+name: Automated Code Review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+  contents: read
+
+jobs:
+  review:
+    # The implementation workflow, when this project has it, reviews its own pull requests
+    # (branches agent/issue-N from this repository), so the click that approves their other
+    # checks must not start a second review. A fork cannot skip its review by naming a branch
+    # like that.
+    if: >-
+      github.actor != 'dependabot[bot]'
+      && !(startsWith(github.head_ref, 'agent/issue-')
+        && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Run PR Review Action
+        uses: menil/issue-and-pr-agent-actions/review@v1
+        with:
+          # Automatically tries Claude first (preferring Claude Code OAuth token over billed API key)
+          # and falls back to OpenRouter on token errors, credit depletion, or 5xx server errors.
+          provider: 'auto'
+          openrouter_api_key: ${{ secrets.OPENROUTER_API_KEY }}
+          openrouter_model: ${{ vars.OPENROUTER_MODEL || 'openrouter/free' }}
+          openrouter_base_url: ${{ vars.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1/chat/completions' }}
+          openrouter_max_tokens: ${{ vars.OPENROUTER_MAX_TOKENS || '4096' }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_model: ${{ vars.ANTHROPIC_MODEL || 'claude-haiku-4-5' }}
+          anthropic_base_url: ${{ vars.ANTHROPIC_BASE_URL || 'https://api.anthropic.com/v1/messages' }}
+          anthropic_max_tokens: ${{ vars.ANTHROPIC_MAX_TOKENS || '8192' }}
