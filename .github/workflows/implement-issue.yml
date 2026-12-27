@@ -49,12 +49,20 @@ jobs:
       # validation.
       fix_command_tools: "Bash(nix-shell --run 'just validate')"
       repository_notes: |
-        EDIT: say what this project is and where its code and tests are. Run the
-        project's checks with `nix-shell --run 'just validate'`, exactly like that.
+        hass-ftp-media-tagger is a Home Assistant Custom Integration (HACS) that
+        watches a local FTP upload folder, correlates camera recordings against
+        Home Assistant detection entities, tags filenames in place, and pairs
+        thumbnails. Integration source lives under
+        `custom_components/ftp_media_tagger/` and tests live under `tests/`.
+        Run the project's checks with `nix-shell --run 'just validate'`,
+        exactly like that.
       fix_repository_notes: |
-        EDIT: say what this project is and where its code and tests are. Check a change
-        with `nix-shell --run 'just validate'`, exactly like that. Add a regression test
-        next to the existing ones for any behaviour you change.
+        hass-ftp-media-tagger is a Home Assistant Custom Integration under
+        `custom_components/ftp_media_tagger/` with pytest unit, lifecycle, and
+        end-to-end integration tests under `tests/`. Check a change with
+        `nix-shell --run 'just validate'`, exactly like that. Add a regression
+        test next to the existing ones for any behaviour you change and preserve
+        the >=90% branch coverage gate.
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
