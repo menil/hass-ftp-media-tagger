@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up FTP Media Tagger",
+        "description": "Configure the root directory where your IP cameras upload recordings (.mp4) and snapshots (.jpg) via FTP.",
+        "data": {
+          "root_path": "Root FTP upload directory"
+        },
+        "data_description": {
+          "root_path": "Local mounted directory path watched recursively for completed camera FTP uploads (for example, /media/cameras)."
+        }
+      }
+    },
+    "error": {
+      "directory_not_found": "The specified directory does not exist.",
+      "not_a_directory": "The specified path is not a directory.",
+      "permission_denied": "Home Assistant does not have read and write permissions for this directory."
+    },
+    "abort": {
+      "already_configured": "This FTP root directory is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "FTP Media Tagger Options",
+        "description": "Adjust tag correlation behavior, thumbnail pairing tolerances, or manage per-camera overrides.",
+        "data": {
+          "multi_tag_mode": "Multi-tag mode",
+          "include_motion_tag": "Include generic motion sensor tag",
+          "correlation_window_before": "Correlation window before video start (seconds)",
+          "correlation_window_after": "Correlation window after video end (seconds)",
+          "thumbnail_edge_tolerance_seconds": "Thumbnail outer edge tolerance (seconds)",
+          "thumbnail_wait_seconds": "Thumbnail wait window after video upload (seconds)",
+          "manage_camera_overrides": "Manage per-camera overrides next"
+        }
+      },
+      "camera_overrides": {
+        "title": "Per-Camera Overrides",
+        "description": "Map non-matching FTP camera prefixes or subfolders to Home Assistant devices, ignore folders, exclude entities, or set custom timestamp regexes.",
+        "menu_options": {
+          "upsert_override": "Add or update a camera override",
+          "remove_override": "Remove an existing camera override",
+          "save_overrides": "Save options and finish"
+        }
+      },
+      "upsert_override": {
+        "title": "Add or Update Camera Override",
+        "description": "Enter the FTP filename prefix or subfolder name (for example, Cam01) and optional mapping rules.",
+        "data": {
+          "camera_key": "FTP camera prefix or folder name",
+          "device_id": "Home Assistant camera device",
+          "ignored": "Ignore uploads from this camera/folder",
+          "excluded_entities": "Excluded detection entities",
+          "custom_regex": "Custom filename timestamp regex"
+        }
+      },
+      "remove_override": {
+        "title": "Remove Camera Override",
+        "description": "Select the camera override rule to delete.",
+        "data": {
+          "camera_key": "Configured camera override"
+        }
+      }
+    },
+    "error": {
+      "camera_key_required": "Enter a non-empty camera prefix or folder name.",
+      "invalid_regex": "The custom regular expression is invalid."
+    }
+  },
+  "selector": {
+    "multi_tag_mode": {
+      "options": {
+        "all": "Append all matched tags (_person_vehicle)",
+        "priority": "Append highest-priority tag only (_person)"
+      }
+    }
+  }
+}
