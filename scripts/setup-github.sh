@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# One-time GitHub setup for the issue automation: turns on the repository setting that
-# lets workflows open pull requests, and creates the two labels a person applies
-# (ready-to-implement and no-agent). Idempotent.
+# One-time GitHub setup for repository metadata, release/issue workflow permissions,
+# and HACS / Home Assistant Marketplace requirements. Idempotent.
 #
-# Run by `just setup-github`, by scripts/create-project.sh once it has created the
-# repository, and once per clone by .envrc (with --auto). It needs `gh`, logged in as an
-# admin of the repository. Without that it does nothing; with --auto it also says nothing.
+# Ensures:
+#   1. GitHub Actions workflows are permitted to open pull requests (required by
+#      release-please and issue automation).
+#   2. Repository description, issues, and Marketplace/HACS topics are configured so
+#      `hacs/action` repository validation passes.
+#   3. Issue automation labels (`ready-to-implement` and `no-agent`) exist when
+#      `.github/workflows/implement-issue.yml` is present.
 #
-# Note that the setting is one switch, "Allow GitHub Actions to create and approve pull
-# requests": it also lets workflows in the repository approve pull requests. The actions
-# used here never do. See the README before relying on required reviews.
-#
-# Set SKIP_SETUP_GITHUB=1 to stop the automatic run.
+# Run via `just setup-github`, or automatically once per clone via `.envrc` (`--auto`).
+# Needs `gh` logged in as a repository admin. Set `SKIP_SETUP_GITHUB=1` to skip `--auto`.
 set -euo pipefail
+
+DEFAULT_DESCRIPTION="Vendor-agnostic Home Assistant custom integration that tags FTP camera uploads with smart detection events and pairs thumbnails."
+REQUIRED_TOPICS="home-assistant,hacs,custom-integration,ip-camera,ftp"
 
 auto=false
 [[ "${1:-}" == "--auto" ]] && auto=true
@@ -24,7 +27,6 @@ skip() {
   exit 0
 }
 
-[[ -f .github/workflows/implement-issue.yml ]] || skip "this project does not use the issue automation; nothing to do."
 git rev-parse --git-dir > /dev/null 2>&1 || skip "this is not a git repository."
 
 marker="$(git rev-parse --git-path setup-github-done)"
@@ -47,17 +49,36 @@ if [[ "$admin" != true ]]; then
   skip "you are not an admin of $repo, so it was not set up; an admin can run: just setup-github"
 fi
 
-# Keep the repository's default token permissions as they are; the PUT sets both fields.
+# 1. Ensure Marketplace / HACS repository metadata (description, issues, topics).
+existing_desc="$(gh repo view "$repo" --json description --jq .description 2> /dev/null || true)"
+if [[ -z "$existing_desc" ]]; then
+  gh repo edit "$repo" \
+    --description "$DEFAULT_DESCRIPTION" \
+    --enable-issues \
+    --add-topic "$REQUIRED_TOPICS" > /dev/null
+else
+  gh repo edit "$repo" \
+    --enable-issues \
+    --add-topic "$REQUIRED_TOPICS" > /dev/null
+fi
+
+# 2. Keep the repository's default token permissions as they are; the PUT sets both fields.
 current="$(gh api "repos/$repo/actions/permissions/workflow" --jq .default_workflow_permissions 2> /dev/null)" || current="read"
 case "$current" in read | write) ;; *) current="read" ;; esac
 
 gh api -X PUT "repos/$repo/actions/permissions/workflow" \
   -f default_workflow_permissions="$current" -F can_approve_pull_request_reviews=true > /dev/null
-gh label create ready-to-implement --color 0e8a16 --force \
-  --description "Ask the agent to assess and implement this issue" > /dev/null
-gh label create no-agent --color 6e7781 --force \
-  --description "Keep the agent off this issue" > /dev/null
+
+# 3. Ensure issue automation labels exist if the workflow is present.
+if [[ -f .github/workflows/implement-issue.yml ]]; then
+  gh label create ready-to-implement --color 0e8a16 --force \
+    --description "Ask the agent to assess and implement this issue" > /dev/null
+  gh label create no-agent --color 6e7781 --force \
+    --description "Keep the agent off this issue" > /dev/null
+fi
 
 echo "done" > "$marker"
-say "set up $repo: workflows may now open pull requests (this also lets them approve pull requests; see the README),"
-say "and the labels ready-to-implement and no-agent exist. Still to do: gh secret set CLAUDE_CODE_OAUTH_TOKEN"
+say "set up $repo: Marketplace metadata (description, topics, issues) and workflow PR permissions configured."
+if [[ -f .github/workflows/implement-issue.yml ]]; then
+  say "labels ready-to-implement and no-agent ensured. Optional for issue agent: gh secret set CLAUDE_CODE_OAUTH_TOKEN"
+fi
