@@ -1,0 +1,59 @@
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Bootstrap the initial v0.1.0 anchor tag and GitHub Release on main if no
+      # v* release tag exists yet, so Home Assistant Marketplace / HACS immediately
+      # detects v0.1.0 and release-please has its baseline commit for future PRs.
+      - name: Bootstrap initial baseline release if no v* tag exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin
+          if [ -n "$(git tag -l 'v*')" ]; then
+            echo "Existing v* release tags found; skipping baseline bootstrap."
+            exit 0
+          fi
+          baseline_version="$(jq -r '.["."]' .release-please-manifest.json)"
+          tag="v${baseline_version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "GitHub Release $tag already exists; fetching tags."
+            git fetch --tags origin
+            exit 0
+          fi
+          echo "Creating initial baseline GitHub Release $tag at ${GITHUB_SHA}..."
+          gh release create "$tag" \
+            --target "${GITHUB_SHA}" \
+            --title "$tag" \
+            --notes "Initial release of FTP Media Tagger (${tag}) for Home Assistant Marketplace and HACS."
+          git fetch --tags origin
+
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
