@@ -1,6 +1,8 @@
 # FTP Media Tagger (`hass-ftp-media-tagger`)
 
-**FTP Media Tagger** is a vendor-agnostic [Home Assistant](https://www.home-assistant.io/) Custom Integration (HACS-compatible) that watches a local mounted FTP upload directory where IP cameras write `.mp4` recordings and `.jpg` snapshots, correlates each clip against Home Assistant's smart detection history, tags video filenames in place, and pairs the best thumbnail automatically.
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=menil&repository=hass-ftp-media-tagger&category=integration)
+
+**FTP Media Tagger** is a vendor-agnostic [Home Assistant](https://www.home-assistant.io/) Custom Integration (Home Assistant Marketplace & HACS compatible) that watches a local mounted FTP upload directory where IP cameras write `.mp4` recordings and `.jpg` snapshots, correlates each clip against Home Assistant's smart detection history, tags video filenames in place, and pairs the best thumbnail automatically.
 
 ---
 
@@ -38,12 +40,20 @@ flowchart TD
 
 ## Installation
 
-### Option 1: HACS (Recommended)
+### Option 1: Home Assistant Marketplace / HACS (Recommended)
 
-1. Open **HACS** in Home Assistant.
-2. Click the three-dot menu in the top-right corner and select **Custom repositories**.
-3. Add `https://github.com/menil/hass-ftp-media-tagger` with category **Integration**.
-4. Install **FTP Media Tagger** and restart Home Assistant.
+#### One-Click My Home Assistant Redirect
+
+Click the badge below to add **FTP Media Tagger** directly (in Home Assistant 2026.11+, `/hacs` redirects natively to **Settings → Marketplace**):
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=menil&repository=hass-ftp-media-tagger&category=integration)
+
+#### Manual Custom Repository Steps
+
+1. Open **Settings → Marketplace** in Home Assistant 2026.11+ (or **HACS** on earlier Home Assistant releases).
+2. Click the three-dot menu (`⋮`) in the top-right corner and select **Custom repositories**.
+3. Enter `https://github.com/menil/hass-ftp-media-tagger` with category **Integration**, then click **Add**.
+4. Find **FTP Media Tagger**, click **Download** / **Install**, and restart Home Assistant.
 
 ### Option 2: Manual Installation
 
@@ -99,20 +109,27 @@ Because FTP Media Tagger preserves your directory tree and produces matching `<s
 
 ---
 
-## Development & Validation
+## Development & Release Automation
 
-### Nix Shell & Validation Gate
+### Nix Flake, `nix-shell`, & Validation Gate
 
-Activate the pinned Nix developer shell (which provides Home Assistant Core, `pytest-homeassistant-custom-component`, `watchdog`, `ruff`, `mypy`, and `just`):
+Development tools and Home Assistant Core dependencies are pinned reproducibly in `flake.nix` and `flake.lock` (with a `flake-compat` `shell.nix` shim so both Flake and classic `nix-shell` workflows use identical derivations).
+
+Activate the developer shell (providing Home Assistant Core, `pytest-homeassistant-custom-component`, `watchdog`, `ruff`, `mypy`, and `just`):
 
 ```bash
+# Classic nix-shell (via flake-compat)
 nix-shell
+
+# Or Nix Flakes
+nix develop
 ```
 
 Run the full formatting, strict type-checking, linting, structural validation, and pytest suite (enforcing `>= 90%` branch coverage):
 
 ```bash
 nix-shell --run "just validate"
+# or: nix develop --command just validate
 ```
 
 Available `just` recipes:
@@ -120,3 +137,17 @@ Available `just` recipes:
 - `just lint`: Run `ruff format --check`, `ruff check`, and `mypy --strict custom_components tests`.
 - `just test`: Run `pytest` with `--cov-branch --cov-fail-under=90`.
 - `just validate`: Execute `lint` and `test` (also enforced by `.githooks/pre-commit` and `.github/workflows/validate.yml`).
+- `just setup-github`: Idempotent one-time repository admin setup (`scripts/setup-github.sh`) that configures GitHub Actions PR permissions, repository description, issues, and Marketplace/HACS topics required by `hacs/action` and `release-please`.
+
+### Automated Dependency Updates (Dependabot)
+
+GitHub Dependabot (`.github/dependabot.yml`) runs weekly across three ecosystems using Conventional Commit prefixes:
+- `nix`: Updates `flake.lock` inputs (`nixpkgs-unstable` and `flake-compat`).
+- `pip`: Updates Python dependency bounds in `pyproject.toml`.
+- `github-actions`: Groups and updates GitHub Actions workflow versions.
+
+### Automated Releases (`release-please`)
+
+Releases are automated via `.github/workflows/release-please.yml` (`release-please-config.json` and `.release-please-manifest.json`):
+1. Merging Conventional Commits (`feat:`, `fix:`, etc.) into `main` automatically opens or updates a Release PR (`chore(release): release X.Y.Z`) that synchronizes the version across `custom_components/ftp_media_tagger/manifest.json`, `pyproject.toml`, `.release-please-manifest.json`, and `CHANGELOG.md`.
+2. Merging the Release PR automatically tags `vX.Y.Z` and publishes the GitHub Release consumed by **Home Assistant Marketplace** and **HACS** (bootstrapping the baseline `v0.1.0` tag and release automatically if no `v*` tag exists yet).
