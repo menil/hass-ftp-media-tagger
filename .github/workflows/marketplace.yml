@@ -1,0 +1,57 @@
+name: Marketplace Validation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Run weekly so upstream Home Assistant / HACS schema updates are caught early.
+    - cron: "17 4 * * 1"
+
+# Read-only: validation never needs to write to the repo or PRs.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run Hassfest validation
+        uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS & Marketplace
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        if: ${{ github.event.repository.private == false }}
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # hacs/action queries public GitHub APIs and errors out on private repos;
+      # gating on repository visibility keeps pre-publish CI green and activates
+      # HACS validation automatically the moment the repository becomes public.
+      - name: Run HACS integration validation
+        if: ${{ github.event.repository.private == false }}
+        uses: hacs/action@main
+        with:
+          category: integration
+
+      - name: Note private repository visibility
+        if: ${{ github.event.repository.private != false }}
+        run: |
+          echo "::notice::Skipping hacs/action because ${{ github.repository }} is private; hacs/action activates automatically once the repository is made public."
