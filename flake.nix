@@ -72,7 +72,7 @@
           # On Linux (including CI), use upstream pkgs.home-assistant unmodified so all
           # derivations hit cache.nixos.org directly.
           ha =
-            if pkgs.stdenv.isDarwin then
+            if pkgs.stdenv.hostPlatform.isDarwin then
               (pkgs.home-assistant.override {
                 packageOverrides =
                   final: prev:
@@ -87,8 +87,12 @@
             else
               pkgs.home-assistant;
 
-          pythonEnv = ha.python.withPackages (
-            ps: with ps; [
+          # nixpkgs migrated home-assistant from `passthru.python` (`python.override`)
+          # to `passthru.python3Packages` (`pythonPackages.overrideScope`); support both.
+          haPythonPackages = ha.python.pkgs or ha.python3Packages;
+
+          pythonEnv = haPythonPackages.python.buildEnv.override {
+            extraLibs = with haPythonPackages; [
               homeassistant
               pytest-homeassistant-custom-component
               pytest
@@ -98,8 +102,8 @@
               watchdog
               sqlalchemy
               fnv-hash-fast
-            ]
-          );
+            ];
+          };
         in
         {
           default = pkgs.mkShell {
