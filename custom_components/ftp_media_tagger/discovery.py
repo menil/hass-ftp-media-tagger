@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, cast
 
 from homeassistant.const import EntityCategory
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
@@ -48,6 +48,29 @@ _TAG_STRIP_SUFFIXES: tuple[str, ...] = (
     "_event",
 )
 _SLUG_SPLIT_RE = re.compile(r"[^a-z0-9]+")
+
+
+class _DeviceLike(Protocol):
+    """Structural protocol covering DeviceEntry and HA 2026.12+ ChildDeviceEntry."""
+
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def name(self) -> str | None: ...
+
+    @property
+    def name_by_user(self) -> str | None: ...
+
+    @property
+    def disabled_by(self) -> Any: ...
+
+
+def _iter_registered_devices(devices: Any) -> Iterable[_DeviceLike]:
+    """Iterate active device entries across legacy Mapping and 2026.12+ Collection."""
+    if isinstance(devices, Mapping):
+        return cast(Iterable[_DeviceLike], devices.values())
+    return cast(Iterable[_DeviceLike], devices)
 
 
 def _clean_tag_slug(raw: str) -> str:
@@ -236,17 +259,17 @@ class DiscoveryManager:
 
         by_device_name: dict[str, str] = {}
         by_user_name: dict[str, str] = {}
-        for device in dev_reg.devices.values():
-            if device.disabled_by is not None:
+        for reg_device in _iter_registered_devices(dev_reg.devices):
+            if reg_device.disabled_by is not None:
                 continue
-            if device.name:
-                norm_name = normalize_camera_identifier(device.name)
+            if reg_device.name:
+                norm_name = normalize_camera_identifier(reg_device.name)
                 if norm_name:
-                    by_device_name.setdefault(norm_name, device.id)
-            if device.name_by_user:
-                norm_user = normalize_camera_identifier(device.name_by_user)
+                    by_device_name.setdefault(norm_name, reg_device.id)
+            if reg_device.name_by_user:
+                norm_user = normalize_camera_identifier(reg_device.name_by_user)
                 if norm_user:
-                    by_user_name.setdefault(norm_user, device.id)
+                    by_user_name.setdefault(norm_user, reg_device.id)
 
         # Precedence: camera.* entity names < device.name < device.name_by_user.
         combined: dict[str, str] = {}
@@ -395,7 +418,7 @@ class DiscoveryManager:
         self,
         dev_reg: dr.DeviceRegistry,
         ent_reg: er.EntityRegistry,
-        device: dr.DeviceEntry,
+        device: _DeviceLike,
         override: CameraOverride | None,
     ) -> tuple[DetectionEntityInfo, ...]:
         """Extract enabled detection binary_sensor and event entities for device."""
