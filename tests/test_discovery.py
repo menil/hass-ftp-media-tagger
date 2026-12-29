@@ -15,6 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.ftp_media_tagger.discovery import (
     DiscoveryManager,
     _clean_tag_slug,
+    _iter_registered_devices,
 )
 from custom_components.ftp_media_tagger.models import (
     CameraOverride,
@@ -450,3 +451,12 @@ async def test_empty_prefix_folder_cache_isolation_and_regex_boundaries(
     )
     assert first_unmatched.camera_key == "20261218201500"
     assert second_unmatched.camera_key == "20261218201600"
+
+
+async def test_iter_registered_devices_mapping_and_collection_compat(
+    hass: HomeAssistant,
+) -> None:
+    """Verify _iter_registered_devices supports both legacy Mapping and Collection."""
+    _, device, _ = _seed_camera_device(hass)
+    assert list(_iter_registered_devices({device.id: device})) == [device]
+    assert list(_iter_registered_devices([device])) == [device]

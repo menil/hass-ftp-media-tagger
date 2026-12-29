@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import re
 from pathlib import Path
 from typing import Any
 
-import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -51,6 +51,17 @@ from .parser import MAX_CUSTOM_REGEX_LENGTH
 
 CONF_MANAGE_OVERRIDES = "manage_camera_overrides"
 CONF_CAMERA_KEY = "camera_key"
+
+
+def _load_schema_module() -> Any:
+    """Load probatio on HA 2026.12+ and fall back to voluptuous on older HA."""
+    try:
+        return importlib.import_module("probatio")
+    except ImportError:
+        return importlib.import_module("voluptuous")
+
+
+vol: Any = _load_schema_module()
 
 
 def validate_root_path_sync(raw_path: str) -> tuple[str | None, str | None]:

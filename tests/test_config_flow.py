@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from homeassistant.config_entries import SOURCE_USER
@@ -14,6 +15,7 @@ from custom_components.ftp_media_tagger.config_flow import (
     CONF_CAMERA_KEY,
     CONF_MANAGE_OVERRIDES,
     FtpMediaTaggerOptionsFlow,
+    _load_schema_module,
     validate_root_path_sync,
 )
 from custom_components.ftp_media_tagger.const import (
@@ -261,3 +263,26 @@ async def test_options_flow_direct_save_and_camera_overrides_crud(
     flow_handler._initialized = True
     empty_rm = await flow_handler.async_step_remove_override()
     assert empty_rm["type"] is FlowResultType.MENU
+
+
+def test_load_schema_module_probatio_and_voluptuous_fallback() -> None:
+    """Verify _load_schema_module prefers probatio and falls back to voluptuous."""
+    fake_probatio = SimpleNamespace(Schema=object)
+    fake_voluptuous = SimpleNamespace(Schema=object)
+
+    with patch(
+        "custom_components.ftp_media_tagger.config_flow.importlib.import_module",
+        return_value=fake_probatio,
+    ):
+        assert _load_schema_module() is fake_probatio
+
+    def _missing_probatio(name: str) -> object:
+        if name == "probatio":
+            raise ImportError(name)
+        return fake_voluptuous
+
+    with patch(
+        "custom_components.ftp_media_tagger.config_flow.importlib.import_module",
+        side_effect=_missing_probatio,
+    ):
+        assert _load_schema_module() is fake_voluptuous
