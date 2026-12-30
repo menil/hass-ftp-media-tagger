@@ -38,6 +38,8 @@ warn_unreachable = true
 module = [
   "pytest_homeassistant_custom_component.*",
   "voluptuous.*",
+  "yaml",
+  "yaml.*",
 ]
 ignore_missing_imports = true
 
