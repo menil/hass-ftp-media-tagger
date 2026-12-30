@@ -195,6 +195,24 @@ class IntegrationOptions:
             camera_overrides=overrides,
         )
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize IntegrationOptions into a deterministic YAML/JSON dict."""
+        return {
+            CONF_ROOT_PATH: str(self.root_path),
+            CONF_MULTI_TAG_MODE: self.multi_tag_mode.value,
+            CONF_INCLUDE_MOTION_TAG: self.include_motion_tag,
+            CONF_CORRELATION_WINDOW_BEFORE: self.correlation_window_before,
+            CONF_CORRELATION_WINDOW_AFTER: self.correlation_window_after,
+            CONF_THUMBNAIL_EDGE_TOLERANCE_SECONDS: (
+                self.thumbnail_edge_tolerance_seconds
+            ),
+            CONF_THUMBNAIL_WAIT_SECONDS: self.thumbnail_wait_seconds,
+            CONF_CAMERA_OVERRIDES: {
+                key: self.camera_overrides[key].to_dict()
+                for key in sorted(self.camera_overrides)
+            },
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class ParsedMedia:

@@ -6,6 +6,7 @@ from enum import StrEnum
 from typing import Final
 
 DOMAIN: Final = "ftp_media_tagger"
+YAML_CONFIG_FILENAME: Final = "ftp_media_tagger.yaml"
 
 # Home Assistant .storage persistence settings (§5.3)
 STORAGE_KEY: Final = "ftp_media_tagger"
