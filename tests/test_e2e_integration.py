@@ -10,8 +10,10 @@ from unittest.mock import patch
 from freezegun import freeze_time
 from homeassistant.components import recorder
 from homeassistant.components.recorder.const import DOMAIN as RECORDER_DOMAIN
+from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import recorder as recorder_helper
@@ -24,6 +26,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from watchdog.events import FileClosedEvent
 
 from custom_components.ftp_media_tagger import FtpMediaTaggerRuntimeData
+from custom_components.ftp_media_tagger.config_flow import CONF_BROWSER_ACTION
 from custom_components.ftp_media_tagger.const import (
     CONF_CAMERA_OVERRIDES,
     CONF_MULTI_TAG_MODE,
@@ -33,6 +36,8 @@ from custom_components.ftp_media_tagger.const import (
     DOMAIN,
     MultiTagMode,
 )
+from custom_components.ftp_media_tagger.storage_browser import DiscoveredDirectory
+from custom_components.ftp_media_tagger.yaml_config import get_yaml_config_path
 
 
 def _register_camera_device(
@@ -468,5 +473,125 @@ async def test_e2e_camera_overrides_collisions_and_reload_idempotency(
 
         assert collided_mp4.read_bytes() == b"cam01-mp4"
         assert not (cam_dir / "20261218220000_person_1_person.mp4").exists()
+
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_e2e_ui_folder_browser_yaml_sync_and_live_git_rollback(
+    hass: HomeAssistant,
+    tmp_path: Path,
+) -> None:
+    """Verify full UI folder browser -> YAML file -> live git-ha-ppens rollback E2E."""
+    dt_util.set_default_time_zone(UTC)
+    t0 = datetime(2026, 12, 29, 18, 0, 0, tzinfo=UTC)
+
+    ssd_mount = tmp_path / "mounted_ssd"
+    upload_root = ssd_mount / "cameras"
+    upload_root.mkdir(parents=True)
+    resolved_mount = await hass.async_add_executor_job(ssd_mount.resolve)
+    resolved_upload = await hass.async_add_executor_job(upload_root.resolve)
+
+    with freeze_time(t0, tick=True):
+        _register_camera_device(
+            hass,
+            name="Front Door",
+            ident="front_door",
+            binary_tags=("person", "vehicle"),
+        )
+        hass.states.async_set("binary_sensor.front_door_person", STATE_ON)
+        hass.states.async_set("binary_sensor.front_door_vehicle", STATE_ON)
+        await hass.async_block_till_done()
+
+        # 1. Configure integration end-to-end via the UI mounted-drive folder browser!
+        with patch(
+            "custom_components.ftp_media_tagger.config_flow.discover_media_roots_sync",
+            return_value=[
+                DiscoveredDirectory(
+                    path=resolved_mount,
+                    label=f"📀 {resolved_mount} (mounted drive — ext4)",
+                    is_mount=True,
+                    fs_type="ext4",
+                )
+            ],
+        ):
+            step0 = await hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_USER},
+            )
+            assert step0["step_id"] == "browse_folder"
+            step1 = await hass.config_entries.flow.async_configure(
+                step0["flow_id"],
+                {CONF_BROWSER_ACTION: f"open:{resolved_upload}"},
+            )
+            created = await hass.config_entries.flow.async_configure(
+                step1["flow_id"],
+                {CONF_BROWSER_ACTION: f"select:{resolved_upload}"},
+            )
+            await hass.async_block_till_done()
+
+        assert created["type"] is FlowResultType.CREATE_ENTRY
+        entries = hass.config_entries.async_entries(DOMAIN)
+        assert len(entries) == 1
+        entry = entries[0]
+        assert entry.data == {}
+        assert entry.options == {}
+
+        yaml_path = get_yaml_config_path(hass)
+        assert yaml_path.is_file()
+
+        runtime_all: FtpMediaTaggerRuntimeData = entry.runtime_data
+        # 2. First upload tags with BOTH person and vehicle (`multi_tag_mode: all`).
+        _upload_and_close(
+            runtime_all,
+            upload_root / "FrontDoor-20261229175955.jpg",
+            b"snap-1",
+        )
+        await hass.async_block_till_done()
+        _upload_and_close(
+            runtime_all,
+            upload_root / "FrontDoor-20261229175950-20261229180000.mp4",
+            b"clip-1",
+        )
+        await hass.async_block_till_done()
+
+        assert (
+            upload_root / "FrontDoor-20261229175950-20261229180000_person_vehicle.mp4"
+        ).is_file()
+        assert (
+            upload_root / "FrontDoor-20261229175950-20261229180000_person_vehicle.jpg"
+        ).is_file()
+
+        # 3. Simulate git-ha-ppens rolling back ftp_media_tagger.yaml to `priority`.
+        yaml_text = yaml_path.read_text(encoding="utf-8").replace(
+            "multi_tag_mode: all",
+            "multi_tag_mode: priority",
+        )
+        yaml_path.write_text(yaml_text, encoding="utf-8")
+        assert runtime_all.yaml_watcher.handle_external_change_sync() is True
+        await hass.async_block_till_done()
+
+        runtime_prio: FtpMediaTaggerRuntimeData = entry.runtime_data
+        assert runtime_prio.options.multi_tag_mode is MultiTagMode.PRIORITY
+
+        # 4. Second upload uses the live-reloaded `priority` mode (`_person`).
+        _upload_and_close(
+            runtime_prio,
+            upload_root / "FrontDoor-20261229175956.jpg",
+            b"snap-2",
+        )
+        await hass.async_block_till_done()
+        _upload_and_close(
+            runtime_prio,
+            upload_root / "FrontDoor-20261229175952-20261229175959.mp4",
+            b"clip-2",
+        )
+        await hass.async_block_till_done()
+
+        assert (
+            upload_root / "FrontDoor-20261229175952-20261229175959_person.mp4"
+        ).is_file()
+        assert (
+            upload_root / "FrontDoor-20261229175952-20261229175959_person.jpg"
+        ).is_file()
 
         assert await hass.config_entries.async_unload(entry.entry_id)
