@@ -10,12 +10,37 @@
         "data_description": {
           "root_path": "Local mounted directory path watched recursively for completed camera FTP uploads (for example, /media/cameras)."
         }
+      },
+      "adopt_yaml": {
+        "title": "Existing Configuration Found",
+        "description": "Found an existing ftp_media_tagger.yaml configuration pointing to {yaml_root_path} (for example, restored via git-ha-ppens). Would you like to adopt it or browse for a different folder?",
+        "data": {
+          "adopt_action": "Configuration action"
+        }
+      },
+      "browse_folder": {
+        "title": "Select FTP Upload Directory",
+        "description": "Browsing: {current_path}. Choose a mounted drive or subfolder to open it, select the current directory, or enter a custom path. Settings are saved to ftp_media_tagger.yaml.",
+        "data": {
+          "browser_action": "Directory or action"
+        }
+      },
+      "manual_path": {
+        "title": "Enter FTP Upload Directory Path",
+        "description": "Enter the server filesystem path where your IP cameras upload recordings (.mp4) and snapshots (.jpg) via FTP.",
+        "data": {
+          "root_path": "Root FTP upload directory"
+        },
+        "data_description": {
+          "root_path": "Local mounted directory path watched recursively for completed camera FTP uploads (for example, /media/cameras)."
+        }
       }
     },
     "error": {
       "directory_not_found": "The specified directory does not exist.",
       "not_a_directory": "The specified path is not a directory.",
-      "permission_denied": "Home Assistant does not have read and write permissions for this directory."
+      "permission_denied": "Home Assistant does not have read and write permissions for this directory.",
+      "protected_system_path": "System directories and Home Assistant's root configuration folder cannot be used as an FTP upload directory."
     },
     "abort": {
       "already_configured": "This FTP root directory is already configured."
@@ -25,7 +50,7 @@
     "step": {
       "init": {
         "title": "FTP Media Tagger Options",
-        "description": "Adjust tag correlation behavior, thumbnail pairing tolerances, or manage per-camera overrides.",
+        "description": "Current upload directory: {current_root_path} (saved in ftp_media_tagger.yaml for Git sync). Adjust tag correlation behavior, change the upload folder, or manage per-camera overrides.",
         "data": {
           "multi_tag_mode": "Multi-tag mode",
           "include_motion_tag": "Include generic motion sensor tag",
@@ -33,7 +58,22 @@
           "correlation_window_after": "Correlation window after video end (seconds)",
           "thumbnail_edge_tolerance_seconds": "Thumbnail outer edge tolerance (seconds)",
           "thumbnail_wait_seconds": "Thumbnail wait window after video upload (seconds)",
+          "change_root_path": "Change root upload directory next",
           "manage_camera_overrides": "Manage per-camera overrides next"
+        }
+      },
+      "browse_folder": {
+        "title": "Change FTP Upload Directory",
+        "description": "Browsing: {current_path}. Choose a mounted drive or subfolder to open it, select the current directory, or enter a custom path.",
+        "data": {
+          "browser_action": "Directory or action"
+        }
+      },
+      "manual_path": {
+        "title": "Enter FTP Upload Directory Path",
+        "description": "Enter the server filesystem path where your IP cameras upload recordings (.mp4) and snapshots (.jpg) via FTP.",
+        "data": {
+          "root_path": "Root FTP upload directory"
         }
       },
       "camera_overrides": {
@@ -65,8 +105,13 @@
       }
     },
     "error": {
+      "already_configured": "Another FTP Media Tagger entry already uses this directory.",
       "camera_key_required": "Enter a non-empty camera prefix or folder name.",
-      "invalid_regex": "The custom regular expression is invalid."
+      "directory_not_found": "The specified directory does not exist.",
+      "invalid_regex": "The custom regular expression is invalid.",
+      "not_a_directory": "The specified path is not a directory.",
+      "permission_denied": "Home Assistant does not have read and write permissions for this directory.",
+      "protected_system_path": "System directories and Home Assistant's root configuration folder cannot be used as an FTP upload directory."
     }
   },
   "selector": {
