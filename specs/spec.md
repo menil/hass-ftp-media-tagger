@@ -55,13 +55,15 @@ Because camera FTP uploads drop Home Assistant's smart detection context (such a
 ```
 
 ### Key Components (`custom_components/ftp_media_tagger/`)
-1. **`__init__.py` & `config_flow.py`**: Integration setup, UI Config Flow (requiring only `root_path` plus optional advanced overrides), and Options Flow.
-2. **`discovery.py`**: Resolves each uploaded file to a Home Assistant Device via normalized name matching against HA's Device Registry (`device_registry`) and Entity Registry (`entity_registry`)—first by extracting the camera name prefix from the filename (e.g., `FrontDoor` in `FrontDoor-2026...` or `FrontDoor_00_2026...`), then falling back to non-date folder segments under `root_path`—and automatically extracts detection `binary_sensor` / `event` entities and their tags.
-3. **`watcher.py`**: `watchdog` (`Observer`) listening recursively on `root_path`, reacting to `on_closed` (`IN_CLOSE_WRITE`) events emitted when the FTP server closes a finished upload.
-4. **`parser.py`**: Built-in library of common IP camera timestamp patterns (e.g., Reolink `YYYYMMDDHHMMSS-YYYYMMDDHHMMSS` interval, single `YYYYMMDDHHMMSS`, `YYYY-MM-DD_HH-mm-ss`, Dahua/Hikvision/Amcrest formats), with `mtime` fallback.
-5. **`correlator.py`**: Queries Home Assistant's `recorder` history (with live `EVENT_STATE_CHANGED` cache fallback) for the camera's auto-discovered entities over `[start - pre, end + post]`.
-6. **`pairer.py`**: Matches `.mp4` and `.jpg` files per camera using video interval + edge tolerance, preferring thumbnails inside the video interval and selecting the **latest** matching thumbnail.
-7. **`renamer.py`**: Performs atomic in-place renames (`os.replace`) and tracks processed files in HA `.storage` (`Store`) for idempotency.
+1. **`__init__.py` & `config_flow.py`**: Integration setup, UI Config Flow (with one-click YAML adoption, mounted-drive autodetection, and interactive folder browsing), and Options Flow.
+2. **`yaml_config.py`**: Atomic reader/writer and live `watchdog` reload monitor for `<config_dir>/ftp_media_tagger.yaml` — the single source of truth for user settings so Git backup tools (such as `git-ha-ppens`) version-control and roll back configuration without touching `.storage/core.config_entries`.
+3. **`storage_browser.py`**: Autodetects mounted local/network media drives (`hass.config.media_dirs`, `/proc/mounts`, `os.path.ismount`, `/media`, `/mnt`, `/share`) and enumerates subdirectories off the event loop for the interactive Config/Options Flow folder browser.
+4. **`discovery.py`**: Resolves each uploaded file to a Home Assistant Device via normalized name matching against HA's Device Registry (`device_registry`) and Entity Registry (`entity_registry`)—first by extracting the camera name prefix from the filename (e.g., `FrontDoor` in `FrontDoor-2026...` or `FrontDoor_00_2026...`), then falling back to non-date folder segments under `root_path`—and automatically extracts detection `binary_sensor` / `event` entities and their tags.
+5. **`watcher.py`**: `watchdog` (`Observer`) listening recursively on `root_path`, reacting to `on_closed` (`IN_CLOSE_WRITE`) events emitted when the FTP server closes a finished upload.
+6. **`parser.py`**: Built-in library of common IP camera timestamp patterns (e.g., Reolink `YYYYMMDDHHMMSS-YYYYMMDDHHMMSS` interval, single `YYYYMMDDHHMMSS`, `YYYY-MM-DD_HH-mm-ss`, Dahua/Hikvision/Amcrest formats), with `mtime` fallback.
+7. **`correlator.py`**: Queries Home Assistant's `recorder` history (with live `EVENT_STATE_CHANGED` cache fallback) for the camera's auto-discovered entities over `[start - pre, end + post]`.
+8. **`pairer.py`**: Matches `.mp4` and `.jpg` files per camera using video interval + edge tolerance, preferring thumbnails inside the video interval and selecting the **latest** matching thumbnail.
+9. **`renamer.py`**: Performs atomic in-place renames (`os.replace`) and tracks processed files in HA `.storage` (`Store`) for idempotency.
 
 ---
 
@@ -103,6 +105,39 @@ Because camera FTP uploads drop Home Assistant's smart detection context (such a
 | `thumbnail_edge_tolerance_seconds` | `int` | `5` | Extra tolerance outside `[video_start, video_end]` when matching `.jpg`s. |
 | `thumbnail_wait_seconds` | `int` | `10` | Wait window if `.mp4` closes before its `.jpg` finishes uploading. |
 | `camera_overrides` | `dict` | `{}` | Optional per-folder overrides (device mapping, excluded entities, custom regex). |
+
+### 4.3 Mounted Media Drive Autodetection & Interactive Folder Browser
+
+Because Home Assistant's UI selector system does not expose a native server-side directory dialog, `storage_browser.py` and `config_flow.py` provide an interactive server-side folder browser:
+
+1. **Autodetected Media Roots (`discover_media_roots`):**
+   - Aggregates accessible directories from `hass.config.media_dirs` (including `/media` and Home Assistant OS / Supervised Network Storage shares), active non-virtual mounts in `/proc/mounts` under `/media`, `/mnt`, `/share`, and `/run/media`, and `os.path.ismount` checks on `/media/*`, `/mnt/*`, and `/share/*`.
+   - Annotates mounted filesystems (for example, `ext4`, `xfs`, `btrfs`, `vfat`, `exfat`, `ntfs`, `cifs`, `nfs`, `nfs4`) with explicit mounted-drive labels in the UI.
+2. **Step-by-Step Folder Drill-Down (`browse_folder` & `manual_path`):**
+   - At each directory level, presents a single-select action list off the event loop:
+     - **Select current directory** (`root_path = current_dir`, validating read/write/execute access).
+     - **Drill into child subdirectory** (non-hidden subdirectories sorted alphabetically, skipping filesystem housekeeping directories such as `lost+found`, `@eaDir`, and `#recycle`, and badging mounted subdirectories).
+     - **Navigate up (`..`)** to the parent directory or back to the detected media roots list.
+     - **Enter custom path manually** (`TextSelector` escape hatch for arbitrary paths outside detected media roots, guarded by protected-directory validation).
+   - **Path Safety & Boundary Validation:**
+     - Browser `open:` and `select:` actions verify that the resolved target directory remains within the autodetected media roots (or the entry's active root hierarchy) as defense-in-depth alongside selector schema validation.
+     - Both browser selection and manual path entry reject protected OS system directories (`/`, `/bin`, `/boot`, `/dev`, `/etc`, `/lib`, `/lib64`, `/proc`, `/root`, `/sbin`, `/sys`, `/usr`) and Home Assistant's `<config_dir>` root / internal system folders (`.storage`, `custom_components`, `.git`, `deps`, `blueprints`, `tts`), while permitting dedicated media subdirectories such as `<config_dir>/media` or `<config_dir>/www`.
+   - Available during initial setup (`ConfigFlow`) and from `OptionsFlow` ("Change root upload directory") so users can relocate storage drives without deleting and recreating the integration.
+
+### 4.4 Single-Source-of-Truth YAML Persistence (`ftp_media_tagger.yaml`) & Git Sync
+
+Home Assistant stores standard `ConfigEntry` payloads in `.storage/core.config_entries`, which Git configuration backup integrations (such as `git-ha-ppens`) exclude by default to avoid committing OAuth tokens and secrets from other integrations. Because FTP Media Tagger stores zero secrets:
+
+1. **Single Source of Truth (`<config_dir>/ftp_media_tagger.yaml`):**
+   - All user configuration (`root_path`, tag mode, correlation windows, thumbnail tolerances, and `camera_overrides`) is persisted atomically (`tmp` + `os.replace`) in `<config_dir>/ftp_media_tagger.yaml`.
+   - Single-instance setups write a clean, flat top-level YAML mapping; multi-instance setups automatically store an `entries:` list keyed by `entry_id` / `root_path`.
+   - The Home Assistant `ConfigEntry` in `.storage/core.config_entries` remains a minimal stub (`data={}`, `options={}`, `unique_id=<resolved_root_path>`), eliminating dual-source redundancy while keeping 100% UI configurability under **Settings → Devices & services**.
+2. **Automatic `v0.1.x` Migration & Fresh Git-Restore Adoption:**
+   - **Upgrade migration:** On `async_setup_entry`, if a legacy `v0.1.x` `ConfigEntry` carries settings in `entry.data` or `entry.options`, they are migrated atomically into `ftp_media_tagger.yaml` and cleared from `entry.data` / `entry.options`. If a preexisting `ftp_media_tagger.yaml` already exists on disk during migration, inline `entry.data` / `entry.options` fields take precedence over conflicting keys, and any corrupt/unparseable preexisting YAML is logged as a warning and overwritten cleanly with the validated configuration.
+   - **Fresh Git restore:** When opening **Add Integration → FTP Media Tagger** on a freshly restored Home Assistant host where an unclaimed `ftp_media_tagger.yaml` already exists in `<config_dir>`, Config Flow offers one-click adoption of all saved settings and `camera_overrides`.
+3. **Live Reload on External Git Rollbacks (`git-ha-ppens`):**
+   - A lightweight non-recursive `watchdog` watcher monitors `<config_dir>` for changes (`on_closed`, `on_modified`, `on_moved`) targeting `ftp_media_tagger.yaml`.
+   - UI saves record the written SHA-256 content digest so self-writes do not trigger duplicate reloads; external modifications (such as `git-ha-ppens` rollbacks or `git pull`) whose digest differs and whose YAML validates cleanly trigger `hass.config_entries.async_reload(entry.entry_id)` automatically. Invalid manual YAML edits log an actionable error while keeping the running media watcher active.
 
 ---
 
