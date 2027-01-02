@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/menil/hass-ftp-media-tagger/compare/v0.1.1...v0.2.0) (2027-01-02)
+
+
+### Features
+
+* add mounted-drive detection and UI folder browser ([f55ffbd](https://github.com/menil/hass-ftp-media-tagger/commit/f55ffbd9097ef91c260f7de9ff874623eb44e512))
+* persist config in ftp_media_tagger.yaml with reload ([b8bcf99](https://github.com/menil/hass-ftp-media-tagger/commit/b8bcf99ba5b17604f2ca982e7bd4072e6896d102))
+
 ## [0.1.1](https://github.com/menil/hass-ftp-media-tagger/compare/v0.1.0...v0.1.1) (2026-12-30)
 
 
