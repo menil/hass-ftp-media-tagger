@@ -1,6 +1,6 @@
 [project]
 name = "hass-ftp-media-tagger"
-version = "0.1.1"
+version = "0.2.0"
 description = "Vendor-agnostic Home Assistant custom integration that tags FTP camera uploads with smart detection events and pairs thumbnails."
 readme = "README.md"
 requires-python = ">=3.12"
